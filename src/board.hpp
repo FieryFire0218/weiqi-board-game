@@ -16,9 +16,23 @@ void drawBoard(RenderWindow &window);
 void checkAndCaptureStones(vector<Stone> &stonePositions, int x, int y);
 View createBoardView();
 void updateViewForWindow(RenderWindow &window, View &view);
+
+enum class MoveKind { Place, Pass };
+
+struct RecordedMove {
+    MoveKind kind;
+    bool isBlack;
+    int x = -1;
+    int y = -1;
+};
+
 struct RuleHistory {
     string previousBoard;
+    vector<RecordedMove> moves;
 };
+
+void drawLastMoveMarker(sf::RenderWindow& window, const RuleHistory& history);
+void printMoveHistory(const RuleHistory& history);
 
 struct ScoreReview {
     bool active = false;

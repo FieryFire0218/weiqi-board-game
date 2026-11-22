@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <string>
 #include <cmath>
+#include <iostream>
 using namespace std;
 using namespace sf;
 
@@ -431,6 +432,7 @@ bool tryPlaceStone(
 
     history.previousBoard = before;
     stones.swap(next);
+    history.moves.push_back({MoveKind::Place, isBlackTurn, x, y});
     isBlackTurn = !isBlackTurn;
     consecutivePasses = 0;
 
@@ -447,6 +449,7 @@ bool tryPass(
     if (gameEnded) return false;
 
     history.previousBoard = serializeBoard(stones);
+    history.moves.push_back({MoveKind::Pass, isBlackTurn});
     isBlackTurn = !isBlackTurn;
     ++consecutivePasses;
     gameEnded = consecutivePasses >= 2;
@@ -583,6 +586,11 @@ void handleMouseClick(
     Event event;
 
     while (window.pollEvent(event)) {
+        if (event.type == Event::KeyPressed &&
+            event.key.code == Keyboard::H) {
+            printMoveHistory(history);
+            continue;
+        }
         if (event.type == Event::Closed) {
             window.close();
             continue;
@@ -859,6 +867,46 @@ FinalScore calculateFinalScore(
     result.white = static_cast<double>(area.white) + komi;
 
     return result;
+}
+
+void drawLastMoveMarker(RenderWindow& window, const RuleHistory& history) {
+    for (auto it = history.moves.rbegin(); it != history.moves.rend(); ++it) {
+        if (it->kind == MoveKind::Pass) {
+            continue;
+        }
+
+        const float radius = cellSize * 0.17f;
+        CircleShape ring(radius);
+        ring.setOrigin(radius, radius);
+        ring.setPosition(
+            static_cast<float>(halfCell + it->x * cellSize),
+            static_cast<float>(halfCell + it->y * cellSize)
+        );
+        ring.setFillColor(Color::Transparent);
+        ring.setOutlineColor(it->isBlack ? Color::White : Color::Black);
+        ring.setOutlineThickness(cellSize * 0.07f);
+        window.draw(ring);
+        return;
+    }
+}
+
+void printMoveHistory(const RuleHistory& history) {
+    static constexpr char columns[] = "ABCDEFGHJKLMNOPQRST";
+
+    cout << "Move history (" << history.moves.size() << ")\n";
+
+    for (size_t i = 0; i < history.moves.size(); ++i) {
+        const auto& move = history.moves[i];
+        cout << i + 1 << ". " << (move.isBlack ? "Black " : "White ");
+
+        if (move.kind == MoveKind::Pass) {
+            cout << "pass";
+        } else {
+            cout << columns[move.x] << boardSize - move.y;
+        }
+
+        cout << '\n';
+    }
 }
 
 void drawDeadMarkers(

@@ -819,6 +819,11 @@ int main(int argc, char** argv) {
             Event event;
 
             while (window.pollEvent(event)) {
+                if (event.type == Event::KeyPressed &&
+                    event.key.code == Keyboard::H) {
+                    printMoveHistory(history);
+                    continue;
+                }
                 if (event.type == Event::Closed) {
                     window.close();
                     continue;
@@ -1027,6 +1032,7 @@ int main(int argc, char** argv) {
         for (const auto &stone : stonePositions) {
             placeStone(window, stone.x, stone.y, stone.isBlack);
         }
+        drawLastMoveMarker(window, history);
         drawDeadMarkers(window, stonePositions, review);
 
         string playerLine;
@@ -1048,6 +1054,7 @@ int main(int argc, char** argv) {
             playerLine += isBlackTurn ? "Black" : "White";
         }
 
+        playerLine += " | Moves " + to_string(history.moves.size()) + " (H)";
         string statusLine;
         string detailLine;
 
