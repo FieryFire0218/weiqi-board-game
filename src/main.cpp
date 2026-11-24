@@ -11,6 +11,10 @@
 #include <chrono>
 #include <iomanip>
 #include <cmath>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
 using namespace std;
 using namespace sf;
 
@@ -623,6 +627,79 @@ static string formatPoints(double value) {
     return output.str();
 }
 
+static string buildSgf(const RuleHistory& history, const vector<Stone>& stones,
+                       const ScoreReview& review, const ResignationState& resignation) {
+    string result;
+    if (resignation.finished) {
+        result = resignation.blackResigned ? "W+R" : "B+R";
+    } else {
+        const FinalScore score = calculateFinalScore(stones, review);
+        const double margin = score.black - score.white;
+
+        if (margin == 0) {
+            result = "0";
+        } else {
+            result = string(margin > 0 ? "B+" : "W+") +
+                     formatPoints(std::abs(margin));
+        }
+    }
+
+    ostringstream sgf;
+    sgf << "(;GM[1]FF[4]CA[UTF-8]SZ[" << boardSize
+        << "]KM[" << formatPoints(komi) << "]RE[" << result << "]";
+
+    for (const auto& move : history.moves) {
+        sgf << (move.isBlack ? ";B[" : ";W[");
+        if (move.kind == MoveKind::Place) {
+            sgf << static_cast<char>('a' + move.x)
+                << static_cast<char>('a' + move.y);
+        }
+        sgf << ']';
+    }
+
+    if (review.finalized && !resignation.finished) {
+        bool first = true;
+        for (const auto& stone : stones) {
+            if (review.dead[stone.y * boardSize + stone.x] != '1') continue;
+
+            if (first) {
+                sgf << ";C[Stones marked dead at scoring.]MA";
+                first = false;
+            }
+            sgf << '[' << static_cast<char>('a' + stone.x)
+                << static_cast<char>('a' + stone.y) << ']';
+        }
+    }
+
+    sgf << ")\n";
+    return sgf.str();
+}
+
+static string saveSgf(const string& record) {
+    error_code error;
+    filesystem::create_directories("records", error);
+    if (error) return "Cannot create records/: " + error.message();
+
+    for (unsigned int n = 1; ; ++n) {
+        const string path = "records/game-" + to_string(n) + ".sgf";
+        FILE* file = fopen(path.c_str(), "wx");
+
+        if (!file) {
+            if (errno == EEXIST) continue;
+            return "Cannot open " + path + ": " + strerror(errno);
+        }
+
+        const bool written =
+            fwrite(record.data(), 1, record.size(), file) == record.size();
+        const bool closed = std::fclose(file) == 0;
+
+        if (written && closed) return "Saved " + path;
+
+        filesystem::remove(path, error);
+        return "Write failed for " + path;
+    }
+}
+
 int main(int argc, char** argv) {
     ContextSettings settings;
     settings.antialiasingLevel = 4;
@@ -706,6 +783,8 @@ int main(int argc, char** argv) {
     ScoreReview review;
     ResignationState resignation;
     RematchState rematch;
+    string sgfNotice;
+    Clock sgfNoticeClock;
     unsigned long long revision = 0;
     bool connectionLost = false;
     bool myTurn = !networked;
@@ -776,8 +855,8 @@ int main(int argc, char** argv) {
                         to_string(connectAttempts) + "/" +
                         to_string(maxConnectAttempts);
 
-                    connectTask = std::async(
-                        std::launch::async,
+                    connectTask = async(
+                        launch::async,
                         [&socket, hostIp]() -> Socket::Status {
                             // Only this task accesses the socket until
                             // the main thread collects its result.
@@ -822,6 +901,15 @@ int main(int argc, char** argv) {
                 if (event.type == Event::KeyPressed &&
                     event.key.code == Keyboard::H) {
                     printMoveHistory(history);
+                    continue;
+                }
+                if (event.type == Event::KeyPressed &&
+                    event.key.code == Keyboard::S) {
+                    sgfNotice = saveSgf(buildSgf(
+                        history, stonePositions, review, resignation
+                    ));
+                    sgfNoticeClock.restart();
+                    cout << sgfNotice << '\n';
                     continue;
                 }
                 if (event.type == Event::Closed) {
@@ -1153,6 +1241,15 @@ int main(int argc, char** argv) {
             } else {
                 detailLine = "Again / N: request rematch";
             }
+        }
+
+        if (!finished) {
+            sgfNotice.clear();
+        } else if (!sgfNotice.empty() &&
+                   sgfNoticeClock.getElapsedTime().asSeconds() < 3.f) {
+            detailLine = sgfNotice;
+        } else {
+            detailLine += " | S: export";
         }
 
         const bool canRematch =
