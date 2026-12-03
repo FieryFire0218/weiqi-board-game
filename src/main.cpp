@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <algorithm>
 using namespace std;
 using namespace sf;
 
@@ -700,6 +701,106 @@ static string saveSgf(const string& record) {
     }
 }
 
+enum class StartMode { Local, Host, Join, Quit };
+
+static StartMode showStartMenu(RenderWindow& window, const Font& font,
+                               IpAddress& hostIp) {
+    const FloatRect local(40, 76, 320, 42);
+    const FloatRect host(40, 128, 320, 42);
+    const FloatRect field(40, 218, 320, 40);
+    const FloatRect join(40, 268, 320, 42);
+
+    string address;
+    bool invalid = false;
+    View menu(FloatRect(0, 0, 400, 400));
+
+    auto fitView = [&] {
+        const auto size = window.getSize();
+        if (size.x == 0 || size.y == 0) return;
+
+        const float scale = 400.f / min(size.x, size.y);
+        menu.setSize(size.x * scale, size.y * scale);
+        window.setView(menu);
+    };
+
+    auto label = [&](float x, float y, unsigned int size, const string& value) {
+        Text text(value, font, size);
+        text.setPosition(x, y);
+        window.draw(text);
+    };
+
+    auto box = [&](const FloatRect& r, const string& value, Color color) {
+        RectangleShape shape(Vector2f(r.width, r.height));
+        shape.setPosition(r.left, r.top);
+        shape.setFillColor(color);
+        window.draw(shape);
+        label(r.left + 12, r.top + 8, 17, value);
+    };
+
+    fitView();
+    while (window.isOpen()) {
+        window.clear(Color(28, 32, 38));
+        label(40, 20, 28, "Go / Weiqi");
+
+        const Color button(65, 78, 93);
+        box(local, "Local game", button);
+        box(host, "Host game as Black", button);
+        label(40, 192, 15, "Join address (type to change)");
+        box(field, address.empty() ? "127.0.0.1 (default)" : address + "|",
+            Color(48, 55, 65));
+        box(join, "Join game as White", button);
+        label(40, 326, 14, invalid ? "Use an IPv4 address or localhost."
+                                   : "Enter to join. Esc to quit.");
+        window.display();
+
+        Event e;
+        if (!window.waitEvent(e)) return StartMode::Quit;
+
+        do {
+            if (e.type == Event::Closed ||
+                (e.type == Event::KeyPressed && e.key.code == Keyboard::Escape)) {
+                return StartMode::Quit;
+            }
+
+            if (e.type == Event::Resized) fitView();
+
+            if (e.type == Event::TextEntered) {
+                const auto c = e.text.unicode;
+                if (c == 8 && !address.empty()) {
+                    address.pop_back();
+                    invalid = false;
+                } else if (c >= 32 && c <= 126 && address.size() < 32) {
+                    address += static_cast<char>(c);
+                    invalid = false;
+                }
+            }
+
+            bool joinRequested = e.type == Event::KeyPressed &&
+                                 e.key.code == Keyboard::Enter;
+
+            if (e.type == Event::MouseButtonReleased &&
+                e.mouseButton.button == Mouse::Left) {
+                const auto p = window.mapPixelToCoords(
+                    {e.mouseButton.x, e.mouseButton.y}, menu);
+
+                if (local.contains(p)) return StartMode::Local;
+                if (host.contains(p)) return StartMode::Host;
+                joinRequested = join.contains(p);
+            }
+
+            if (joinRequested) {
+                if (parseHostAddress(address.empty() ? "127.0.0.1" : address,
+                                     hostIp)) {
+                    return StartMode::Join;
+                }
+                invalid = true;
+            }
+        } while (window.pollEvent(e));
+    }
+
+    return StartMode::Quit;
+}
+
 int main(int argc, char** argv) {
     ContextSettings settings;
     settings.antialiasingLevel = 4;
@@ -736,40 +837,43 @@ int main(int argc, char** argv) {
     Clock retryClock;
     string connectionStatus;
 
-    if (argc == 2 && string(argv[1]) == "--host") {
-        networked = true;
-        isHost = true;
+    StartMode mode;
 
+    if (argc == 1) {
+        mode = showStartMenu(window, uiFont, hostIp);
+        if (mode == StartMode::Quit) return 0;
+    } else if (argc == 2 && string(argv[1]) == "--host") {
+        mode = StartMode::Host;
+    } else if (argc == 3 && string(argv[1]) == "--join") {
+        if (!parseHostAddress(argv[2], hostIp)) {
+            cerr << "Use an IPv4 address or localhost.\n";
+            return 1;
+        }
+        mode = StartMode::Join;
+    } else {
+        cerr << "Usage:\n"
+             << "  " << argv[0] << "\n"
+             << "  " << argv[0] << " --host\n"
+             << "  " << argv[0] << " --join <IPv4-or-localhost>\n";
+        return 1;
+    }
+
+    networked = (mode == StartMode::Host || mode == StartMode::Join);
+    isHost = (mode == StartMode::Host);
+
+    if (isHost) {
         listener.setBlocking(false);
 
         if (listener.listen(kPort) != Socket::Done) {
             cerr << "Failed to listen on port " << kPort
-                << ". Is another host already running?\n";
+                 << ". Is another host already running?\n";
             return 1;
         }
 
         connectionStatus = "Waiting for White";
         cout << "Waiting for peer on port " << kPort << "...\n";
-    } else if (
-        argc == 3 &&
-        string(argv[1]) == "--join"
-    ) {
-        networked = true;
-        isHost = false;
-
-        if (!parseHostAddress(argv[2], hostIp)) {
-            cerr << "Use an IPv4 address, such as 127.0.0.1, "
-                << "or localhost.\n";
-            return 1;
-        }
-
+    } else if (mode == StartMode::Join) {
         connectionStatus = "Connecting";
-    } else if (argc != 1) {
-        cerr << "Usage:\n"
-            << "  " << argv[0] << "\n"
-            << "  " << argv[0] << " --host\n"
-            << "  " << argv[0] << " --join <IPv4-or-localhost>\n";
-        return 1;
     }
 
     View view = createBoardView();
