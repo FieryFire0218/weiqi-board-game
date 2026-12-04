@@ -6,6 +6,8 @@ SRC       := src/main.cpp src/board.cpp src/stone.cpp
 OUTDIR    := bin
 OBJDIR    := $(OUTDIR)/obj
 TARGET    := $(OUTDIR)/sfml-app
+TEST_TARGET := $(OUTDIR)/rules-test
+TEST_OBJ    := $(OBJDIR)/rules_test.o
 
 # Try pkg-config first, fall back to explicit libs
 SFML_FLAGS := $(shell pkg-config --cflags --libs sfml-graphics sfml-window sfml-system sfml-network 2>/dev/null)
@@ -29,6 +31,16 @@ $(OBJDIR)/%.o: src/%.cpp | $(OBJDIR)
 $(OUTDIR) $(OBJDIR):
 	mkdir -p $@
 
+.PHONY: test
+test: $(TEST_TARGET)
+	./$(TEST_TARGET)
+
+$(TEST_TARGET): $(TEST_OBJ) $(OBJDIR)/board.o $(OBJDIR)/stone.o | $(OUTDIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(SFML_FLAGS)
+
+$(TEST_OBJ): tests/rules_test.cpp | $(OBJDIR)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+
 run: $(TARGET)
 	./$(TARGET)
 
@@ -36,6 +48,6 @@ debug: CXXFLAGS += -g -O0
 debug: clean all
 
 clean:
-	rm -rf $(OBJDIR) $(TARGET)
+	rm -rf $(OBJDIR) $(TARGET) $(TEST_TARGET)
 
--include $(DEPS)
+-include $(DEPS) $(TEST_OBJ:.o=.d)
