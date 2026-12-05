@@ -884,6 +884,7 @@ int main(int argc, char** argv) {
     int consecutivePasses = 0;
     bool gameEnded = false;
     RuleHistory history;
+    optional<Vector2i> hovered;
     ScoreReview review;
     ResignationState resignation;
     RematchState rematch;
@@ -999,6 +1000,7 @@ int main(int argc, char** argv) {
             !(gameEnded && review.finalized);
 
         if (isFinished(gameEnded, review, resignation)) {
+            hovered.reset();
             Event event;
 
             while (window.pollEvent(event)) {
@@ -1060,6 +1062,7 @@ int main(int argc, char** argv) {
             handleMouseClick(
                 window,
                 view,
+                hovered,
                 stonePositions,
                 isBlackTurn,
                 consecutivePasses,
@@ -1223,6 +1226,11 @@ int main(int argc, char** argv) {
         drawBoard(window);
         for (const auto &stone : stonePositions) {
             placeStone(window, stone.x, stone.y, stone.isBlack);
+        }
+        if (hovered && myTurn && !gameEnded &&
+            !resignation.confirmationOpen &&
+            !resignation.pending && !resignation.finished) {
+            drawHoverStone(window, stonePositions, *hovered, isBlackTurn);
         }
         drawLastMoveMarker(window, history);
         drawDeadMarkers(window, stonePositions, review);

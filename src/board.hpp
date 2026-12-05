@@ -3,6 +3,7 @@
 #include <SFML/Graphics.hpp>
 #include <vector>
 #include <string>
+#include <optional>
 #include "stone.hpp"
 using namespace std;
 using namespace sf;
@@ -31,7 +32,8 @@ struct RuleHistory {
     vector<RecordedMove> moves;
 };
 
-void drawLastMoveMarker(sf::RenderWindow& window, const RuleHistory& history);
+void drawLastMoveMarker(RenderWindow& window, const RuleHistory& history);
+void drawHoverStone(RenderWindow& window, const vector<Stone>& stones, Vector2i point, bool isBlack);
 void printMoveHistory(const RuleHistory& history);
 
 struct ScoreReview {
@@ -79,7 +81,7 @@ void beginScoreReview(
 );
 
 bool applyReviewAction(
-    const std::vector<Stone>& stones,
+    const vector<Stone>& stones,
     bool& isBlackTurn,
     int& consecutivePasses,
     bool& gameEnded,
@@ -90,13 +92,13 @@ bool applyReviewAction(
 );
 
 FinalScore calculateFinalScore(
-    const std::vector<Stone>& stones,
+    const vector<Stone>& stones,
     const ScoreReview& review
 );
 
 void drawDeadMarkers(
-    sf::RenderWindow& window,
-    const std::vector<Stone>& stones,
+    RenderWindow& window,
+    const vector<Stone>& stones,
     const ScoreReview& review
 );
 
@@ -121,6 +123,7 @@ bool tryPass(
 void handleMouseClick(
     RenderWindow& window,
     View& view,
+    optional<Vector2i>& hovered,
     vector<Stone>& stones,
     bool& isBlackTurn,
     int& consecutivePasses,
@@ -152,8 +155,8 @@ FloatRect getPassButtonBounds(
 );
 
 void drawStatusPanel(
-    sf::RenderWindow& window,
-    const sf::Font& font,
+    RenderWindow& window,
+    const Font& font,
     const string& playerLine,
     const string& statusLine,
     const string& detailLine,

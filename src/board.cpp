@@ -568,9 +568,38 @@ void finishResignation(
     resignation.blackResigned = blackResigned;
 }
 
+static optional<Vector2i> intersectionAtPixel(
+    const RenderWindow& window,
+    const View& view,
+    Vector2i pixel
+) {
+    if (!window.getViewport(view).contains(pixel)) {
+        return nullopt;
+    }
+
+    const auto pos = window.mapPixelToCoords(pixel, view);
+    const int x = static_cast<int>(std::lround((pos.x - halfCell) / cellSize));
+    const int y = static_cast<int>(std::lround((pos.y - halfCell) / cellSize));
+
+    if (x < 0 || x >= boardSize || y < 0 || y >= boardSize) {
+        return nullopt;
+    }
+
+    const float dx = pos.x - (halfCell + x * cellSize);
+    const float dy = pos.y - (halfCell + y * cellSize);
+    const float radius = 0.45f * cellSize;
+
+    if (dx * dx + dy * dy > radius * radius) {
+        return nullopt;
+    }
+
+    return Vector2i{x, y};
+}
+
 void handleMouseClick(
     RenderWindow& window,
     View& view,
+    optional<Vector2i>& hovered,
     vector<Stone>& stones,
     bool& isBlackTurn,
     int& consecutivePasses,
@@ -586,11 +615,25 @@ void handleMouseClick(
     Event event;
 
     while (window.pollEvent(event)) {
+        if (event.type == Event::MouseMoved) {
+            hovered = intersectionAtPixel(
+                window, view, {event.mouseMove.x, event.mouseMove.y}
+            );
+            continue;
+        }
+
+        if (event.type == Event::MouseLeft ||
+            event.type == Event::LostFocus ||
+            event.type == Event::Resized) {
+            hovered.reset();
+        }
+
         if (event.type == Event::KeyPressed &&
             event.key.code == Keyboard::H) {
             printMoveHistory(history);
             continue;
         }
+
         if (event.type == Event::Closed) {
             window.close();
             continue;
@@ -714,40 +757,11 @@ void handleMouseClick(
                     static_cast<float>(pixel.y))) {
                 accepted = passOrAccept();
             } else {
-                if (!window.getViewport(view).contains(pixel)) {
-                    continue;
-                }
+                const auto point = intersectionAtPixel(window, view, pixel);
+                if (!point) continue;
 
-                const Vector2f position =
-                    window.mapPixelToCoords(pixel, view);
-
-                const int x = static_cast<int>(lround(
-                    (position.x - halfCell) /
-                    static_cast<float>(cellSize)
-                ));
-
-                const int y = static_cast<int>(lround(
-                    (position.y - halfCell) /
-                    static_cast<float>(cellSize)
-                ));
-
-                if (x < 0 || y < 0 ||
-                    x >= boardSize || y >= boardSize) {
-                    continue;
-                }
-
-                const float dx =
-                    position.x - (halfCell + x * cellSize);
-
-                const float dy =
-                    position.y - (halfCell + y * cellSize);
-
-                const float maxDistance = cellSize * 0.45f;
-
-                if (dx * dx + dy * dy >
-                    maxDistance * maxDistance) {
-                    continue;
-                }
+                const int x = point->x;
+                const int y = point->y;
 
                 if (gameEnded) {
                     accepted = applyReviewAction(
@@ -867,6 +881,26 @@ FinalScore calculateFinalScore(
     result.white = static_cast<double>(area.white) + komi;
 
     return result;
+}
+
+void drawHoverStone(RenderWindow& window,
+                    const vector<Stone>& stones,
+                    Vector2i point,
+                    bool isBlack) {
+    for (const auto& stone : stones) {
+        if (stone.x == point.x && stone.y == point.y) return;
+    }
+
+    const float radius = cellSize / 2.5f;
+    CircleShape preview(radius);
+    preview.setOrigin(radius, radius);
+    preview.setPosition(
+        static_cast<float>(halfCell + point.x * cellSize),
+        static_cast<float>(halfCell + point.y * cellSize)
+    );
+    preview.setFillColor(isBlack ? Color(0, 0, 0, 105)
+                                 : Color(255, 255, 255, 145));
+    window.draw(preview);
 }
 
 void drawLastMoveMarker(RenderWindow& window, const RuleHistory& history) {
