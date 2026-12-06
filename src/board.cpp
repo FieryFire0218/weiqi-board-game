@@ -383,16 +383,24 @@ bool tryPlaceStone(
     bool& gameEnded,
     RuleHistory& history,
     int x,
-    int y
+    int y,
+    string* reason
 ) {
-    if (gameEnded) return false;
+    if (reason) reason->clear();
+
+    auto reject = [reason](const char* message) {
+        if (reason) *reason = message;
+        return false;
+    };
+
+    if (gameEnded) return reject("Play has ended.");
 
     if (x < 0 || y < 0 || x >= boardSize || y >= boardSize) {
-        return false;
+        return reject("Outside the board.");
     }
 
     if (getStoneAt(stones, x, y)) {
-        return false;
+        return reject("Intersection occupied.");
     }
 
     const string before = serializeBoard(stones);
@@ -419,7 +427,7 @@ bool tryPlaceStone(
     checkAndCaptureStones(next, x, y);
 
     if (!getStoneAt(next, x, y)) {
-        return false;
+        return reject("Suicide: no liberties.");
     }
 
     const string nextBoard = serializeBoard(next);
@@ -427,7 +435,7 @@ bool tryPlaceStone(
     // Simple ko: cannot recreate the position before the last action
     if (!history.previousBoard.empty() &&
         nextBoard == history.previousBoard) {
-        return false;
+        return reject("Ko: no immediate recapture.");
     }
 
     history.previousBoard = before;
@@ -600,6 +608,7 @@ void handleMouseClick(
     RenderWindow& window,
     View& view,
     optional<Vector2i>& hovered,
+    MoveFeedback& feedback,
     vector<Stone>& stones,
     bool& isBlackTurn,
     int& consecutivePasses,
@@ -782,10 +791,19 @@ void handleMouseClick(
                         gameEnded,
                         history,
                         x,
-                        y
+                        y,
+                        &feedback.message
                     );
+
+                    if (!accepted) {
+                        feedback.timer.restart();
+                    }
                 }
             }
+        }
+
+        if (accepted) {
+            feedback.message.clear();
         }
 
         if (accepted && singleMove) {

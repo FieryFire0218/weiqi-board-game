@@ -885,6 +885,7 @@ int main(int argc, char** argv) {
     bool gameEnded = false;
     RuleHistory history;
     optional<Vector2i> hovered;
+    MoveFeedback feedback;
     ScoreReview review;
     ResignationState resignation;
     RematchState rematch;
@@ -1001,6 +1002,7 @@ int main(int argc, char** argv) {
 
         if (isFinished(gameEnded, review, resignation)) {
             hovered.reset();
+            feedback.message.clear();
             Event event;
 
             while (window.pollEvent(event)) {
@@ -1063,6 +1065,7 @@ int main(int argc, char** argv) {
                 window,
                 view,
                 hovered,
+                feedback,
                 stonePositions,
                 isBlackTurn,
                 consecutivePasses,
@@ -1390,6 +1393,11 @@ int main(int argc, char** argv) {
             finished
                 ? (rematch.localReady ? "Wait" : "Again")
                 : (gameEnded ? "Accept" : "Pass");
+
+        if (canAct && !gameEnded && !feedback.message.empty() &&
+            feedback.timer.getElapsedTime().asSeconds() < 2.5f) {
+            detailLine = feedback.message;
+        }
 
         drawStatusPanel(
             window,

@@ -109,7 +109,8 @@ bool tryPlaceStone(
     bool& gameEnded,
     RuleHistory& history,
     int x,
-    int y
+    int y,
+    string* reason = nullptr
 );
 
 bool tryPass(
@@ -120,10 +121,16 @@ bool tryPass(
     RuleHistory& history
 );
 
+struct MoveFeedback {
+    string message;
+    Clock timer;
+};
+
 void handleMouseClick(
     RenderWindow& window,
     View& view,
     optional<Vector2i>& hovered,
+    MoveFeedback& feedback,
     vector<Stone>& stones,
     bool& isBlackTurn,
     int& consecutivePasses,
