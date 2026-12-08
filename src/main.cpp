@@ -876,6 +876,7 @@ int main(int argc, char** argv) {
         connectionStatus = "Connecting";
     }
 
+    const auto boardLabels = makeBoardLabels(uiFont);
     View view = createBoardView();
     updateViewForWindow(window, view);
 
@@ -1227,6 +1228,9 @@ int main(int argc, char** argv) {
         window.clear(Color(28, 32, 38));
         window.setView(view);
         drawBoard(window);
+        for (const auto& label : boardLabels) {
+            window.draw(label);
+        }
         for (const auto &stone : stonePositions) {
             placeStone(window, stone.x, stone.y, stone.isBlack);
         }

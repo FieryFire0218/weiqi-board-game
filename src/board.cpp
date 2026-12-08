@@ -11,6 +11,8 @@ using namespace sf;
 const int cellSize = 35;
 const int halfCell = cellSize / 2;
 const int boardSize = 19;
+static constexpr float coordinateMargin = 36.f;
+static constexpr char boardColumns[] = "ABCDEFGHJKLMNOPQRST";
 
 bool isStarPoint(int x, int y) {
     vector<pair<int, int>> starPoints = {
@@ -68,11 +70,46 @@ void drawBoard(RenderWindow &window) {
     }
 }
 
+vector<Text> makeBoardLabels(const Font& font) {
+    vector<Text> labels;
+    labels.reserve(2 * boardSize);
+
+    auto addLabel = [&](const string& value, float x, float y) {
+        labels.emplace_back(value, font, 23);
+        auto& label = labels.back();
+
+        label.setFillColor(Color(225, 229, 235));
+
+        const auto bounds = label.getLocalBounds();
+        label.setOrigin(
+            bounds.left + bounds.width / 2.f,
+            bounds.top + bounds.height / 2.f
+        );
+        label.setPosition(x, y);
+    };
+
+    const float marginCenter = -coordinateMargin / 2.f;
+
+    for (int i = 0; i < boardSize; ++i) {
+        const float intersection = static_cast<float>(halfCell + i * cellSize);
+
+        addLabel(string(1, boardColumns[i]), intersection, marginCenter);
+        addLabel(to_string(boardSize - i), marginCenter, intersection);
+    }
+
+    return labels;
+}
+
 View createBoardView() {
-    float size = static_cast<float>(boardSize * cellSize); // square logical board
-    View view(FloatRect(0.f, 0.f, size, size));
-    view.setCenter(size / 2.f, size / 2.f);
-    return view;
+    const float boardExtent = static_cast<float>(boardSize * cellSize);
+    const float viewExtent = boardExtent + coordinateMargin;
+
+    return View(FloatRect(
+        -coordinateMargin,
+        -coordinateMargin,
+        viewExtent,
+        viewExtent
+    ));
 }
 
 void updateViewForWindow(RenderWindow& window, View& view) {
@@ -943,8 +980,6 @@ void drawLastMoveMarker(RenderWindow& window, const RuleHistory& history) {
 }
 
 void printMoveHistory(const RuleHistory& history) {
-    static constexpr char columns[] = "ABCDEFGHJKLMNOPQRST";
-
     cout << "Move history (" << history.moves.size() << ")\n";
 
     for (size_t i = 0; i < history.moves.size(); ++i) {
@@ -954,7 +989,7 @@ void printMoveHistory(const RuleHistory& history) {
         if (move.kind == MoveKind::Pass) {
             cout << "pass";
         } else {
-            cout << columns[move.x] << boardSize - move.y;
+            cout << boardColumns[move.x] << boardSize - move.y;
         }
 
         cout << '\n';

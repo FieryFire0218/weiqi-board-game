@@ -14,6 +14,7 @@ extern const int boardSize;
 
 bool isStarPoint(int x, int y);
 void drawBoard(RenderWindow &window);
+vector<Text> makeBoardLabels(const Font& font);
 void checkAndCaptureStones(vector<Stone> &stonePositions, int x, int y);
 View createBoardView();
 void updateViewForWindow(RenderWindow &window, View &view);
