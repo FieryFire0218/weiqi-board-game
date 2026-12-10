@@ -3,6 +3,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include "remote_state.hpp"
 using namespace std;
 using namespace sf;
 
@@ -92,9 +93,57 @@ static void testScoring() {
     check(accept() && review.finalized, "Two approvals finalize the score");
 }
 
+static void testRemoteMoves() {
+    TestGame g;
+    unsigned long long revision = 0;
+
+    auto receive = [&](const string& line, bool localIsBlack) {
+        return applyRemoteState(line, g.stones, g.blackTurn, g.passes,
+                                g.ended, g.history, revision, localIsBlack);
+    };
+
+    std::string opening(boardSize * boardSize, '0');
+    opening[1] = 'B';  // B19
+    const string first = "STATE 1 " + opening + " 0 0 0";
+
+    check(!receive(first, true), "Peer cannot move for local Black");
+    check(!receive("STATE 2 " + opening + " 0 0 0", false),
+          "Peer cannot skip a revision");
+    check(receive(first, false), "White receives Black's opening move");
+
+    check(g.play(0, 0), "Local White plays A19");
+    ++revision;  // main also advances the revision for a local move
+
+    const string before = serializeBoard(g.stones);
+    const string koBefore = g.history.previousBoard;
+    string capture = before;
+    capture[boardSize] = 'B';  // Black plays A18
+    capture[0] = '0';          // White at A19 is captured
+
+    check(!receive("STATE 1 " + capture + " 0 0 0", false),
+          "A stale revision is rejected even on the correct turn");
+
+    std::string missedCapture = capture;
+    missedCapture[0] = 'W';
+    check(!receive("STATE 3 " + missedCapture + " 0 0 0", false),
+          "Peer must remove the captured stone");
+
+    check(serializeBoard(g.stones) == before && g.blackTurn &&
+          revision == 2 && g.passes == 0 && !g.ended &&
+          g.history.moves.size() == 2 && g.history.previousBoard == koBefore,
+          "Rejected updates preserve the board, turn, revision and history");
+
+    check(receive("STATE 3 " + capture + " 0 0 0", false),
+          "Correct capture succeeds after a rejected update");
+    check(serializeBoard(g.stones) == capture && !g.blackTurn &&
+          revision == 3 && g.history.moves.size() == 3,
+          "Valid capture is committed exactly once");
+}
+
 int main() {
     testCornerCapture();
     testSimpleKo();
     testScoring();
-    cout << "PASS: corner capture, simple ko, and scoring\n";
+    testRemoteMoves();
+    cout << "PASS: corner capture, simple ko, scoring, and remote moves\n";
 }

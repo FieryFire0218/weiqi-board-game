@@ -2,7 +2,7 @@ CXX       ?= g++
 CXXFLAGS  ?= -std=c++17 -O2 -Wall -Wextra -pedantic -MMD -MP
 INCLUDES  := -Isrc
 
-SRC       := src/main.cpp src/board.cpp src/stone.cpp
+SRC       := src/main.cpp src/board.cpp src/stone.cpp src/remote_state.cpp
 OUTDIR    := bin
 OBJDIR    := $(OUTDIR)/obj
 TARGET    := $(OUTDIR)/sfml-app
@@ -35,7 +35,7 @@ $(OUTDIR) $(OBJDIR):
 test: $(TEST_TARGET)
 	./$(TEST_TARGET)
 
-$(TEST_TARGET): $(TEST_OBJ) $(OBJDIR)/board.o $(OBJDIR)/stone.o | $(OUTDIR)
+$(TEST_TARGET): $(TEST_OBJ) $(OBJDIR)/board.o $(OBJDIR)/stone.o $(OBJDIR)/remote_state.o | $(OUTDIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(SFML_FLAGS)
 
 $(TEST_OBJ): tests/rules_test.cpp | $(OBJDIR)
