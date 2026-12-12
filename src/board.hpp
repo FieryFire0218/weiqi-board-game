@@ -65,10 +65,6 @@ void finishResignation(
     bool blackResigned
 );
 
-FloatRect getResignButtonBounds(
-    const RenderWindow& window
-);
-
 struct FinalScore {
     double black = 0.0;
     double white = 0.0;
@@ -155,20 +151,3 @@ struct ScoreResult {
 ScoreResult calculateScores(const vector<Stone> &stonePositions);
 
 char determineWinner(const ScoreResult &score);
-
-inline constexpr float statusPanelHeight = 64.f;
-
-FloatRect getPassButtonBounds(
-    const RenderWindow& window
-);
-
-void drawStatusPanel(
-    RenderWindow& window,
-    const Font& font,
-    const string& playerLine,
-    const string& statusLine,
-    const string& detailLine,
-    bool canPass,
-    const string& buttonLabel = "Pass",
-    bool canResign = false
-);
